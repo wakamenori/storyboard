@@ -8,3 +8,4 @@ playwright-report/
 .tmp/
 *.log
 *.tsbuildinfo
+.env
