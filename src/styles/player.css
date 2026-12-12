@@ -67,7 +67,7 @@
   font-weight: 560;
   letter-spacing: 0.16em;
 }
-.frame:has(.subtitles) .intertitle {
+.screen .intertitle {
   padding-bottom: 21cqh;
 }
 .missing {
