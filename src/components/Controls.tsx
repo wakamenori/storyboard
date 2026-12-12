@@ -1,5 +1,7 @@
 import { For, Show } from 'solid-js'
 import {
+  ArrowLeftToLine,
+  ArrowRightToLine,
   Captions,
   Maximize,
   Minimize,
@@ -19,6 +21,7 @@ import type { Player } from '../player.ts'
 export function Controls(props: {
   player: Player
   duration: number
+  seekTo: (time: number) => void
   full: boolean
   fullscreen: () => void
   captions: boolean
@@ -66,6 +69,15 @@ export function Controls(props: {
       <div class="transport">
         <button
           class="icon"
+          aria-label="先頭に戻る"
+          title="先頭に戻る (Home)"
+          disabled={p.time() <= 0}
+          onClick={() => props.seekTo(0)}
+        >
+          <ArrowLeftToLine size={18} />
+        </button>
+        <button
+          class="icon"
           aria-label="前のカット"
           title="前のカット (Shift + ←)"
           onClick={() => p.jump(-1)}
@@ -86,6 +98,15 @@ export function Controls(props: {
           onClick={() => p.jump(1)}
         >
           <SkipForward size={20} fill="currentColor" strokeWidth={1.6} />
+        </button>
+        <button
+          class="icon"
+          aria-label="末尾へ進む"
+          title="末尾へ進む (End)"
+          disabled={ended()}
+          onClick={() => props.seekTo(props.duration)}
+        >
+          <ArrowRightToLine size={18} />
         </button>
       </div>
       <div class="settings">

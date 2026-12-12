@@ -233,6 +233,8 @@ test('an agent can add, retime and replace files without disrupting the viewer',
 test('timeline dragging and small-screen controls', async ({ page }) => {
   await page.goto('/?board=demo')
   await expect(page.locator('.tile')).toHaveCount(5)
+  await expect(button(page, '先頭に戻る')).toBeDisabled()
+  await expect(button(page, '末尾へ進む')).toBeEnabled()
   const ruler = (await page.locator('.ruler').boundingBox())!
   await page.mouse.move(Math.ceil(ruler.x + ruler.width / 2), ruler.y + 5)
   await expect(page.locator('.time-guide')).toHaveText('00:11.0')
@@ -241,6 +243,7 @@ test('timeline dragging and small-screen controls', async ({ page }) => {
   await page.mouse.move(ruler.x + ruler.width * 0.51, ruler.y + 5, { steps: 8 })
   await page.mouse.up()
   await expect(page.locator('h1')).toHaveText('幕が上がる')
+  await expect(button(page, '先頭に戻る')).toBeEnabled()
   const film = (await page.locator('.film').boundingBox())!
   await page.mouse.move(film.x + film.width * 0.23, film.y + 12)
   await page.mouse.down()
@@ -253,6 +256,14 @@ test('timeline dragging and small-screen controls', async ({ page }) => {
   expect(await page.evaluate(() => document.body.scrollWidth)).toBeLessThanOrEqual(375)
   await button(page, '次のカット').click()
   await expect(page.locator('h1')).toHaveText('拍手')
+  await button(page, '末尾へ進む').click()
+  await expect(page.getByTestId('time')).toContainText('00:22.0')
+  await expect(button(page, '末尾へ進む')).toBeDisabled()
+  await expect(button(page, '先頭に戻る')).toBeEnabled()
+  await button(page, '先頭に戻る').click()
+  await expect(page.getByTestId('time')).toContainText('00:00.0')
+  await expect(button(page, '先頭に戻る')).toBeDisabled()
+  await expect(button(page, '末尾へ進む')).toBeEnabled()
   await button(page, '全画面').click()
   await expect(button(page, '全画面を終了')).toBeVisible()
   await button(page, '全画面を終了').click()

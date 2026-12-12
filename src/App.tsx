@@ -357,6 +357,10 @@ function Viewer(props: {
           <Controls
             player={p}
             duration={props.show.duration}
+            seekTo={(time) => {
+              props.select(undefined)
+              p.seek(time)
+            }}
             full={props.view === 'fullscreen'}
             fullscreen={props.fullscreen}
             captions={captions()}
