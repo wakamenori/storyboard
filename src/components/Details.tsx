@@ -1,5 +1,5 @@
 import { createEffect, createMemo, For, Show } from 'solid-js'
-import { AudioLines, Camera, Clock3, Copy, VolumeX } from '@lucide/solid'
+import { AudioLines, Camera, Clock3, Copy, Play, Square, VolumeX } from '@lucide/solid'
 import {
   activeAt,
   clock,
@@ -24,9 +24,12 @@ export function Details(props: {
   const cues = createMemo(() => soundsIn(props.show, props.cut))
   let panel!: HTMLElement
   createEffect(
-    () => props.cut.id,
-    () => {
-      panel.scrollTop = 0
+    () => ({ cutId: props.cut.id, selection: props.selection }),
+    ({ cutId, selection }, previous) => {
+      if (cutId !== previous?.cutId) panel.scrollTop = 0
+      if (selection?.kind === 'sound' && panel.scrollHeight > panel.clientHeight) {
+        panel.querySelector('.cue-row.selected')?.scrollIntoView({ block: 'nearest' })
+      }
     },
   )
 
@@ -98,8 +101,8 @@ export function Details(props: {
           </h2>
           <For each={cues()}>
             {(sound) => {
-              const selected = () =>
-                props.selection?.kind === 'sound' && props.selection.id === sound.id
+              const selected = () => props.selection?.kind === 'sound' && props.selection.id === sound.id
+              const previewing = () => props.player.preview()?.id === sound.id
               return (
                 <div
                   class={[
@@ -110,6 +113,24 @@ export function Details(props: {
                 >
                   <button
                     type="button"
+                    class={['cue-icon', { previewing: previewing() }]}
+                    aria-label={sound.label + (previewing() ? ' の単体再生を停止' : ' を単体再生')}
+                    title={previewing() ? '単体再生を停止' : 'この音だけを再生'}
+                    disabled={!props.player.bufferFor(sound)}
+                    onClick={() => {
+                      props.select({ kind: 'sound', id: sound.id })
+                      void props.player.togglePreview(sound)
+                    }}
+                  >
+                    <AudioIcon kind={sound.kind} />
+                    <span class="cue-action">
+                      <Show when={previewing()} fallback={<Play size={14} fill="currentColor" />}>
+                        <Square size={12} fill="currentColor" />
+                      </Show>
+                    </span>
+                  </button>
+                  <button
+                    type="button"
                     class="cue"
                     aria-pressed={selected() ? 'true' : 'false'}
                     title={sound.label + ' の先頭へ'}
@@ -118,9 +139,6 @@ export function Details(props: {
                       props.player.seek(sound.start)
                     }}
                   >
-                    <span class="cue-icon">
-                      <AudioIcon kind={sound.kind} />
-                    </span>
                     <span>{sound.kind === 'voice' ? '「' + sound.label + '」' : sound.label}</span>
                     <Show
                       when={props.player.isSilent(sound)}

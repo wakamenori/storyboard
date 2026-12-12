@@ -62,16 +62,27 @@ export function App() {
     setSelection(undefined)
   })
 
+  createEffect(
+    () => (view() === 'player' ? activeSelection() : undefined),
+    (selected) => {
+      const preview = player.preview()
+      if (preview && (selected?.kind !== 'sound' || selected.id !== preview.id)) player.pause()
+    },
+  )
+
   const currentCutId = createMemo(() => {
     const show = library.show()
     return show ? cutAt(show, player.time()).id : undefined
   })
 
-  createEffect(currentCutId, (next, previous) => {
-    if (previous !== undefined && next !== previous && player.playing()) {
-      setSelection(undefined)
-    }
-  })
+  createEffect(
+    () => ({ cut: currentCutId(), selected: selection() }),
+    ({ cut, selected }, previous) => {
+      if (!previous || previous.cut === cut || !player.playing()) return
+      // Seeking to a sound can change the cut and select a new clip in the same click.
+      if (selected === previous.selected) setSelection(undefined)
+    },
+  )
 
   function changeView(next: 'player' | 'board') {
     setMenu(undefined)
@@ -258,7 +269,9 @@ export function App() {
           <AlertCircle size={17} />
           {library.error()
             ? `${library.error()} 直前のボードを表示中です。`
-            : '音声を再生できません。絵と字幕を再生しています。'}
+            : player.playing()
+              ? '音声を再生できません。絵と字幕を再生しています。'
+              : '音声を再生できません。'}
         </div>
       </Show>
       <Show when={copiedMessage()}>

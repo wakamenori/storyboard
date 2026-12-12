@@ -7,6 +7,7 @@ export function createPlayer(show: Accessor<Timeline | undefined>) {
   let lastVolume = 0.85
   const [time, setTime] = createSignal(0)
   const [playing, setPlaying] = createSignal(false)
+  const [preview, setPreview] = createSignal<{ id: string }>()
   const [rate, setRate] = createSignal(1)
   const [volume, setVolume] = createSignal(lastVolume)
   const [repeat, setRepeat] = createSignal(false)
@@ -20,13 +21,13 @@ export function createPlayer(show: Accessor<Timeline | undefined>) {
   mixer.setVolume(lastVolume)
 
   function bufferFor(sound: Sound) {
-    return sound.url ? buffers().get(sound.url) : null
+    const buffer = sound.url ? buffers().get(sound.url) : null
+    if (!buffer) return buffer
+    const skipped = sound.loop ? 0 : Math.max(0, -sound.start)
+    return sound.trim + skipped < buffer.duration ? buffer : null
   }
 
-  function isSilent(sound: Sound) {
-    const buffer = bufferFor(sound)
-    return buffer === null || (buffer !== undefined && sound.trim >= buffer.duration)
-  }
+  const isSilent = (sound: Sound) => bufferFor(sound) === null
 
   function position() {
     return started === undefined ? offset : offset + ((performance.now() - started) * speed) / 1000
@@ -38,6 +39,7 @@ export function createPlayer(show: Accessor<Timeline | undefined>) {
 
   function move(current: Timeline | undefined, to: number, run: boolean) {
     cancelAnimationFrame(frame)
+    setPreview(undefined)
     mixer.stop()
     const duration = current?.duration ?? 0
     offset = Math.min(Math.max(to, 0), duration)
@@ -100,6 +102,27 @@ export function createPlayer(show: Accessor<Timeline | undefined>) {
   const seek = (to: number) => move(show(), to, started !== undefined)
   const toggle = () => (started === undefined ? play() : pause())
 
+  async function togglePreview(sound: Sound) {
+    if (!bufferFor(sound)) return
+    const stopping = preview()?.id === sound.id
+    pause()
+    if (stopping) return
+
+    // An earlier request can finish after a new preview of the same sound has started.
+    const request = { id: sound.id }
+    setPreview(request)
+    try {
+      await mixer.unlock()
+      if (preview() !== request) return
+      setAudioBlocked(false)
+      await mixer.preview(sound, speed)
+    } catch {
+      if (preview() === request) setAudioBlocked(true)
+    } finally {
+      if (preview() === request) setPreview(undefined)
+    }
+  }
+
   function jump(direction: -1 | 1) {
     const current = show()
     if (!current) return
@@ -124,12 +147,15 @@ export function createPlayer(show: Accessor<Timeline | undefined>) {
   onCleanup(() => {
     cancelAnimationFrame(frame)
     started = undefined
+    setPreview(undefined)
     mixer.dispose()
   })
 
   return {
     time,
     playing,
+    preview,
+    togglePreview,
     rate,
     volume,
     repeat,

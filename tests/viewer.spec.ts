@@ -35,14 +35,7 @@ test.beforeAll(async () => {
   await rm(live, { recursive: true, force: true })
 })
 
-test('listen and review a work in progress from text through the final image', async ({
-  page,
-  context,
-  browserName,
-}) => {
-  if (browserName === 'chromium') await context.grantPermissions(['clipboard-read', 'clipboard-write'])
-  const failures: string[] = []
-  page.on('pageerror', (e) => failures.push(e.message))
+async function measureOutput(page: Page) {
   await page.addInitScript(function exposeOutputLevel() {
     const proto = AudioNode.prototype
     const connect = proto.connect
@@ -61,7 +54,18 @@ test('listen and review a work in progress from text through the final image', a
       return Reflect.apply(connect, this, [dest, ...rest])
     } as AudioNode['connect']
   })
-  const level = () => page.evaluate(() => (window as Window & { level?: () => number }).level?.() ?? 0)
+  return () => page.evaluate(() => (window as Window & { level?: () => number }).level?.() ?? 0)
+}
+
+test('listen and review a work in progress from text through the final image', async ({
+  page,
+  context,
+  browserName,
+}) => {
+  if (browserName === 'chromium') await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  const failures: string[] = []
+  page.on('pageerror', (e) => failures.push(e.message))
+  const level = await measureOutput(page)
   await page.goto('/?board=demo')
   await expect(page.locator('.wave')).toHaveCount(5)
   await expect(page.locator('.screen img')).toHaveAttribute('alt', '開演前')
@@ -104,6 +108,50 @@ test('listen and review a work in progress from text through the final image', a
   await expect(page.locator('.screen img')).toHaveAttribute('alt', '開演前')
   await button(page, '一時停止').click()
   expect(failures).toEqual([])
+})
+
+test('previewing a cue isolates it from the mix and keeps the playhead still', async ({ page }) => {
+  const level = await measureOutput(page)
+  await page.goto('/?board=demo')
+  await expect(page.locator('.wave')).toHaveCount(5)
+  await button(page, '効果音 チャイム').click()
+  const preview = button(page, 'チャイム を単体再生')
+  await expect(preview.locator('.cue-action')).toBeVisible()
+  await preview.click()
+  await expect(button(page, 'チャイム の単体再生を停止')).toBeVisible()
+  await expect.poll(level).toBeGreaterThan(0.01)
+  const solo = await level()
+  await expect(page.getByTestId('time')).toContainText('00:00.0')
+
+  // At zero the chime and the crowd use the same file, with identical timing and gain.
+  await button(page, '再生').click()
+  await expect.poll(level).toBeCloseTo(solo * 2, 2)
+  await button(page, 'カット 03 合図').click()
+  await button(page, '効果音 チャイム').click()
+  await expect(button(page, '効果音 チャイム')).toHaveAttribute('aria-pressed', 'true')
+  await preview.click()
+  await expect(button(page, '再生')).toBeVisible()
+  await expect.poll(level).toBeCloseTo(solo, 2)
+  await button(page, 'チャイム の単体再生を停止').click()
+  await expect.poll(level).toBe(0)
+
+  // The bell starts in the previous cut. Previewing it here must keep this cut on screen.
+  await button(page, 'カット 03 合図').click()
+  await button(page, 'ざわめき を単体再生').click()
+  await button(page, 'ベル を単体再生').click()
+  await expect(page.locator('.clip.selected')).toHaveAttribute('data-sound', 'bell')
+  await expect(button(page, 'ベル の単体再生を停止')).toBeVisible()
+  await expect.poll(level).toBeCloseTo(solo, 2)
+  await expect(button(page, 'ベル を単体再生')).toBeVisible()
+  await expect.poll(level).toBe(0)
+  await expect(page.getByTestId('time')).toContainText('00:08.0')
+  await expect(page.locator('h1')).toHaveText('合図')
+
+  await button(page, 'ざわめき を単体再生').click()
+  await expect.poll(level).toBeGreaterThan(0.01)
+  await page.keyboard.press('Escape')
+  await expect.poll(level).toBe(0)
+  await expect(page.locator('.clip.selected')).toHaveCount(0)
 })
 
 test('a project with no assets plays every card and loops correctly', async ({ page }) => {
@@ -192,6 +240,7 @@ test('an agent can add, retime and replace files without disrupting the viewer',
   await expect(page.getByTestId('time')).toContainText('00:04.0')
   await expect(page.locator('.screen p')).toHaveText(crop.text)
   await expect(page.locator('.clip.silent')).toHaveCount(1)
+  await expect(button(page, '開始 を単体再生')).toBeDisabled()
   const refreshed: string[] = []
   page.on('framenavigated', (f) => refreshed.push(f.url()))
   await save([{ ...first, duration: 5 }, crop])
@@ -217,6 +266,7 @@ test('an agent can add, retime and replace files without disrupting the viewer',
   const image = page.locator('.screen img')
   await expect.poll(() => image.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0)
   await expect(page.locator('.wave')).toHaveCount(1)
+  await expect(button(page, '開始 を単体再生')).toBeEnabled()
   const url = await image.getAttribute('src')
   await cp(resolve(root, 'demo/frame.png'), resolve(live, 'frame.png'))
   await expect(image).not.toHaveAttribute('src', url!)
@@ -297,6 +347,7 @@ test('damaged media in a portrait board falls back to timed text and silent capt
     await expect(page.locator('.screen .missing')).toBeVisible()
     await expect(page.locator('.screen p')).toHaveText('まだ絵がない。')
     await expect(page.locator('.cue .muted')).toContainText('読込不可')
+    await expect(button(page, 'もうすぐ。 を単体再生')).toBeDisabled()
     const screen = (await page.locator('.screen').boundingBox())!
     expect(screen.height).toBeGreaterThan(360)
     expect(screen.width / screen.height).toBeCloseTo(9 / 16)
@@ -340,6 +391,7 @@ test('selecting and copying sound cues and camera motion references', async ({
     await page.locator('.cue-row').filter({ hasText: 'チャイム' }).locator('.cue').click()
     await expect(page.locator('.cue-row.selected')).toContainText('チャイム')
     await expect(page.locator('.clip.selected')).toContainText('チャイム')
+    await expect(button(page, 'チャイム を単体再生')).toBeDisabled()
     await expect(page.getByTestId('time')).toContainText('00:00.5')
     await expect(button(page, '効果音をコピー')).toBeVisible()
     await page.keyboard.press('c')

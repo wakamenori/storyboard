@@ -79,34 +79,45 @@ export class Mixer {
   }
 
   schedule(sounds: Sound[], position: number, rate: number, onlyUrl?: string) {
-    const ctx = this.context
-    if (!ctx || !this.master || ctx.state !== 'running') return
-    const now = ctx.currentTime
+    const now = this.context?.currentTime
     for (const sound of sounds) {
-      if (!sound.url || (onlyUrl && onlyUrl !== sound.url)) continue
-      const buffer = this.buffers.get(sound.url)
-      if (!buffer) continue
-      const plan = soundPlan(sound, position, buffer.duration)
-      if (!plan) continue
-      const src = ctx.createBufferSource()
-      src.buffer = buffer
-      src.playbackRate.value = rate
-      src.loop = sound.loop
-      src.loopStart = sound.trim
-      const gain = ctx.createGain()
-      src.connect(gain).connect(this.master)
-      const [first, ...ramps] = plan.envelope
-      gain.gain.setValueAtTime(first.gain, now + first.time / rate)
-      for (const point of ramps) gain.gain.linearRampToValueAtTime(point.gain, now + point.time / rate)
-      src.onended = () => {
-        this.sources.delete(src)
-        src.disconnect()
-        gain.disconnect()
-      }
-      this.sources.add(src)
-      src.start(now + plan.delay / rate, plan.offset)
-      src.stop(now + (plan.delay + plan.duration) / rate)
+      if (!onlyUrl || onlyUrl === sound.url) this.start(sound, position, rate, now)
     }
+  }
+
+  preview(sound: Sound, rate: number) {
+    const src = this.start(sound, Math.max(0, sound.start), rate)
+    if (!src) return
+    return new Promise<void>((resolve) => src.addEventListener('ended', () => resolve(), { once: true }))
+  }
+
+  private start(sound: Sound, position: number, rate: number, at?: number) {
+    const ctx = this.context
+    if (!ctx || !this.master || ctx.state !== 'running' || !sound.url) return
+    const now = at ?? ctx.currentTime
+    const buffer = this.buffers.get(sound.url)
+    if (!buffer) return
+    const plan = soundPlan(sound, position, buffer.duration)
+    if (!plan) return
+    const src = ctx.createBufferSource()
+    src.buffer = buffer
+    src.playbackRate.value = rate
+    src.loop = sound.loop
+    src.loopStart = sound.trim
+    const gain = ctx.createGain()
+    src.connect(gain).connect(this.master)
+    const [first, ...ramps] = plan.envelope
+    gain.gain.setValueAtTime(first.gain, now + first.time / rate)
+    for (const point of ramps) gain.gain.linearRampToValueAtTime(point.gain, now + point.time / rate)
+    src.onended = () => {
+      this.sources.delete(src)
+      src.disconnect()
+      gain.disconnect()
+    }
+    this.sources.add(src)
+    src.start(now + plan.delay / rate, plan.offset)
+    src.stop(now + (plan.delay + plan.duration) / rate)
+    return src
   }
 
   setVolume(level: number) {

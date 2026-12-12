@@ -288,6 +288,7 @@
   margin-bottom: 9px;
 }
 .cue-row {
+  --cue-pad: 6px;
   display: flex;
   align-items: center;
   margin: 0 -6px;
@@ -307,12 +308,13 @@
 .cue {
   flex: 1;
   min-width: 0;
-  padding: 6px;
+  padding: var(--cue-pad) 3px;
   border-radius: 6px;
-  gap: 11px;
+  gap: 8px;
   font-size: 13px;
   line-height: 1.55;
   color: var(--soft);
+  text-wrap: balance;
 }
 .cue-row:hover .cue,
 .cue-row.selected .cue {
@@ -401,6 +403,7 @@
 .cue-icon {
   justify-content: center;
   background: color-mix(in srgb, var(--track) 9%, transparent);
+  margin: var(--cue-pad) 5px var(--cue-pad) 6px;
   width: 28px;
   height: 28px;
   color: var(--track);
@@ -409,6 +412,21 @@
 }
 .cue-row.active .cue-icon {
   background: color-mix(in srgb, var(--track) 16%, transparent);
+}
+.cue-icon:disabled {
+  opacity: 1;
+}
+.cue-action,
+.cue-row:is(:hover, :focus-within, .selected) .cue-icon:enabled > svg {
+  display: none;
+}
+.cue-row:is(:hover, :focus-within, .selected) .cue-icon:enabled .cue-action {
+  display: block;
+}
+.cue-row .cue-icon:enabled:hover,
+.cue-row .cue-icon.previewing {
+  background: var(--track);
+  color: var(--panel);
 }
 .cue-time,
 .muted {
