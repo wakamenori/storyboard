@@ -19,6 +19,7 @@ export function Header(props: {
   overview: boolean
   changeView: (view: 'player' | 'board') => void
   copy: () => void
+  copyLabel: string
   copied: boolean
   shortcuts: () => void
   menu?: Menu
@@ -164,10 +165,10 @@ export function Header(props: {
         </button>
         <button
           class="copy"
-          aria-label="位置をコピー"
-          title="チャットに貼れるカット番号と再生時刻をコピー (C)"
+          aria-label={props.copyLabel}
+          title="チャットに貼れる参照をコピー (C)"
           disabled={!library.show()}
-          onClick={props.copy}
+          onClick={() => props.copy()}
         >
           <Show
             when={!props.copied}
@@ -179,7 +180,7 @@ export function Header(props: {
             }
           >
             <Copy size={15} />
-            <span>位置をコピー</span>
+            <span>{props.copyLabel}</span>
           </Show>
         </button>
       </div>

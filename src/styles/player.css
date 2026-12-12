@@ -287,18 +287,95 @@
 .sound-list h2 {
   margin-bottom: 9px;
 }
-.cue {
-  padding: 7px 6px;
+.cue-row {
+  display: flex;
+  align-items: center;
   margin: 0 -6px;
   border-radius: 7px;
+  border: 1px solid transparent;
+  transition:
+    background-color 0.14s,
+    border-color 0.14s;
+}
+.cue-row:hover {
+  background: #ffffff0b;
+}
+.cue-row.selected {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+.cue {
+  flex: 1;
+  min-width: 0;
+  padding: 6px;
+  border-radius: 6px;
   gap: 11px;
-  width: calc(100% + 12px);
   font-size: 13px;
   line-height: 1.55;
   color: var(--soft);
 }
-.cue:hover {
+.cue-row:hover .cue,
+.cue-row.selected .cue {
+  color: var(--text);
+}
+.cue-copy,
+.item-copy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin-right: 4px;
+  border-radius: 6px;
+  color: var(--muted);
+  flex-shrink: 0;
+  opacity: 0;
+}
+.cue-row:hover .cue-copy,
+.cue-row.selected .cue-copy,
+.cue-row:focus-within .cue-copy,
+.motion-box:hover .item-copy,
+.motion-box.selected .item-copy,
+.motion-box:focus-within .item-copy {
+  opacity: 1;
+}
+.cue-copy:hover,
+.item-copy:hover {
+  color: var(--text);
+  background: #ffffff14;
+}
+@media (hover: none) {
+  .cue-copy,
+  .item-copy {
+    opacity: 1;
+  }
+}
+.motion-box {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  margin: 0 -8px;
+  padding: 6px 4px 6px 8px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  transition:
+    background-color 0.14s,
+    border-color 0.14s;
+}
+.motion-box:hover {
   background: #ffffff0b;
+}
+.motion-box.selected {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+.motion-select {
+  flex: 1;
+  min-width: 0;
+  border-radius: 5px;
+}
+.motion-box:hover .motion-select p,
+.motion-box.selected .motion-select p {
   color: var(--text);
 }
 .voice {
@@ -330,7 +407,7 @@
   border-radius: 7px;
   flex-shrink: 0;
 }
-.cue.active .cue-icon {
+.cue-row.active .cue-icon {
   background: color-mix(in srgb, var(--track) 16%, transparent);
 }
 .cue-time,

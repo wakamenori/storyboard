@@ -297,3 +297,86 @@ test('damaged media in a portrait board falls back to timed text and silent capt
     await rm(dir, { recursive: true, force: true })
   }
 })
+
+test('selecting and copying sound cues and camera motion references', async ({
+  page,
+  context,
+  browserName,
+}) => {
+  if (browserName === 'chromium') await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  const dir = resolve(root, 'copy-ref')
+  await mkdir(dir, { recursive: true })
+  try {
+    await writeFile(
+      resolve(dir, 'board.json'),
+      JSON.stringify({
+        title: '参照テスト',
+        cuts: [
+          { id: 'intro', title: '導入', text: '静かな部屋。', motion: 'ゆっくり寄る。', duration: 4 },
+          { id: 'next', title: '続き', text: '扉が開く。', duration: 4 },
+        ],
+        audio: [
+          { id: 'bell', kind: 'se', label: 'チャイム', start: 0.5, duration: 2 },
+          { id: 'line', kind: 'voice', label: 'こんにちは。', start: 2, duration: 2 },
+        ],
+      }),
+    )
+    await page.goto('/?board=copy-ref')
+    await expect(page.locator('h1')).toHaveText('導入')
+    await expect(button(page, '位置をコピー')).toBeVisible()
+
+    // 1. Clicking a sound in Details selects it in both Details and Timeline, updates Header button, and C copies it
+    await page.locator('.cue-row').filter({ hasText: 'チャイム' }).locator('.cue').click()
+    await expect(page.locator('.cue-row.selected')).toContainText('チャイム')
+    await expect(page.locator('.clip.selected')).toContainText('チャイム')
+    await expect(page.getByTestId('time')).toContainText('00:00.5')
+    await expect(button(page, '効果音をコピー')).toBeVisible()
+    await page.keyboard.press('c')
+    await expect(page.locator('.notice.success')).toContainText('効果音をコピーしました')
+    if (browserName === 'chromium') {
+      const ref = await page.evaluate(() => navigator.clipboard.readText())
+      expect(ref).toBe(
+        '「参照テスト」(boards/copy-ref/board.json) 効果音「チャイム」[audio=bell]（00:00.500〜00:02.500 / CUT 01[id=intro]）',
+      )
+    }
+
+    // 2. Clicking the inline copy button copies that sound directly without moving the playhead
+    await button(page, 'こんにちは。 をコピー').click()
+    await expect(page.getByTestId('time')).toContainText('00:00.5')
+    await expect(page.locator('.notice.success')).toContainText('セリフをコピーしました')
+    if (browserName === 'chromium') {
+      const ref = await page.evaluate(() => navigator.clipboard.readText())
+      expect(ref).toBe(
+        '「参照テスト」(boards/copy-ref/board.json) セリフ「こんにちは。」[audio=line]（00:02.000〜00:04.000 / CUT 01[id=intro]）',
+      )
+    }
+
+    // 3. Clicking a timeline clip selects it and Esc clears selection back to 位置をコピー
+    await button(page, 'セリフ こんにちは。').click()
+    await expect(page.locator('.clip.selected')).toContainText('こんにちは。')
+    await expect(page.locator('.cue-row.selected')).toContainText('こんにちは。')
+    await expect(button(page, 'セリフをコピー')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page.locator('.clip.selected')).toHaveCount(0)
+    await expect(page.locator('.cue-row.selected')).toHaveCount(0)
+    await expect(button(page, '位置をコピー')).toBeVisible()
+
+    // 4. Selecting and copying カメラ・動き works
+    await page.locator('.motion-select').click()
+    await expect(page.locator('.motion-box.selected')).toBeVisible()
+    await expect(button(page, '動きをコピー')).toBeVisible()
+    await page.keyboard.press('c')
+    await expect(page.locator('.notice.success')).toContainText('カメラ・動きをコピーしました')
+    if (browserName === 'chromium') {
+      const ref = await page.evaluate(() => navigator.clipboard.readText())
+      expect(ref).toBe('「参照テスト」(boards/copy-ref/board.json) CUT 01「導入」[id=intro] のカメラ・動き')
+    }
+    await button(page, 'カメラ・動きをコピー').click()
+    if (browserName === 'chromium') {
+      const ref = await page.evaluate(() => navigator.clipboard.readText())
+      expect(ref).toBe('「参照テスト」(boards/copy-ref/board.json) CUT 01「導入」[id=intro] のカメラ・動き')
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})

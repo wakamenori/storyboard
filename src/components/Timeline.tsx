@@ -7,6 +7,7 @@ import {
   soundLanes,
   tracks,
   type Cut,
+  type Selection,
   type Sound,
   type Timeline as Sequence,
 } from '../board.ts'
@@ -59,7 +60,14 @@ function timeMarks(duration: number, width: number) {
   return { points: [...points, duration], step }
 }
 
-export function Timeline(props: { show: Sequence; cut: Cut; player: Player; changes: Change[] }) {
+export function Timeline(props: {
+  show: Sequence
+  cut: Cut
+  player: Player
+  changes: Change[]
+  selection?: Selection
+  select: (next?: Selection) => void
+}) {
   const p = props.player
   const lanes = createMemo(() => soundLanes(props.show))
   const ratio = (seconds: number) => (seconds / props.show.duration) * 100 + '%'
@@ -81,7 +89,9 @@ export function Timeline(props: { show: Sequence; cut: Cut; player: Player; chan
   )
   let strip!: HTMLDivElement
   let scroller!: HTMLDivElement
-  let drag: { startX: number; resume: boolean; moved: boolean; snap?: string } | undefined
+  let drag:
+    | { startX: number; resume: boolean; moved: boolean; snap?: string; soundId?: string }
+    | undefined
   const at = (x: number) =>
     Math.min(1, Math.max(0, (x - strip.getBoundingClientRect().left) / strip.clientWidth)) *
     props.show.duration
@@ -91,7 +101,8 @@ export function Timeline(props: { show: Sequence; cut: Cut; player: Player; chan
     const touchScroll = e.pointerType === 'touch' && !target.closest('.ruler')
     if (touchScroll) return
     const snap = target.closest<HTMLElement>('[data-snap]')?.dataset.snap
-    drag = { startX: e.clientX, resume: p.playing(), moved: false, snap }
+    const soundId = target.closest<HTMLElement>('[data-sound]')?.dataset.sound
+    drag = { startX: e.clientX, resume: p.playing(), moved: false, snap, soundId }
     strip.setPointerCapture(e.pointerId)
     p.pause()
     if (!snap) p.seek(at(e.clientX))
@@ -107,6 +118,8 @@ export function Timeline(props: { show: Sequence; cut: Cut; player: Player; chan
   function up(e: PointerEvent) {
     if (!drag || !e.isPrimary) return
     const time = drag.snap && !drag.moved ? Number(drag.snap) : at(e.clientX)
+    if (!drag.moved && drag.soundId) props.select({ kind: 'sound', id: drag.soundId })
+    else props.select(undefined)
     if (drag.resume) p.play(time)
     else p.seek(time)
     drag = undefined
@@ -185,7 +198,10 @@ export function Timeline(props: { show: Sequence; cut: Cut; player: Player; chan
                   title={cut.title + ' ・ ' + seconds(cut.duration)}
                   aria-label={`カット ${numberOf(cut)} ${cut.title}`}
                   aria-current={props.cut.id === cut.id ? 'true' : 'false'}
-                  onClick={() => p.seek(cut.start)}
+                  onClick={() => {
+                    props.select(undefined)
+                    p.seek(cut.start)
+                  }}
                 >
                   <div class="tile-face">
                     <Frame cut={cut} compact />
@@ -207,6 +223,8 @@ export function Timeline(props: { show: Sequence; cut: Cut; player: Player; chan
                 <For each={lane.clips}>
                   {(sound) => {
                     const start = Math.max(0, sound.start)
+                    const selected = () =>
+                      props.selection?.kind === 'sound' && props.selection.id === sound.id
                     return (
                       <button
                         class={[
@@ -214,16 +232,22 @@ export function Timeline(props: { show: Sequence; cut: Cut; player: Player; chan
                           {
                             silent: p.isSilent(sound),
                             changed: props.changes.some((c) => c.sound === sound.id),
+                            selected: selected(),
                           },
                         ]}
                         data-snap={start}
+                        data-sound={sound.id}
                         aria-label={tracks[sound.kind] + ' ' + sound.label}
+                        aria-pressed={selected() ? 'true' : 'false'}
                         title={`${sound.label} ・ ${clock(sound.start)} ～ ${clock(sound.end)}`}
                         style={{
                           left: ratio(start),
                           width: ratio(sound.end - start),
                         }}
-                        onClick={() => p.seek(sound.start)}
+                        onClick={() => {
+                          props.select({ kind: 'sound', id: sound.id })
+                          p.seek(sound.start)
+                        }}
                       >
                         <Show when={p.bufferFor(sound)}>
                           {(buffer) => <Wave clip={sound} buffer={buffer()} />}

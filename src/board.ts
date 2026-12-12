@@ -8,6 +8,9 @@ type Timing = { start: number; end: number; duration: number }
 export type Cut = Board['cuts'][number] & Timing & { index: number; title: string; url?: string }
 export type Sound = Omit<Board['audio'][number], 'start'> & Timing & { url?: string }
 export type Kind = Sound['kind']
+export type Selection =
+  | { kind: 'sound'; id: string }
+  | { kind: 'motion'; cutId: string }
 export const tracks = { voice: 'セリフ', se: '効果音', ambience: '環境音', bgm: '音楽' }
 export type Timeline = Pick<Board, 'title' | 'aspect'> & {
   key: string
@@ -91,10 +94,53 @@ export function afterUpdate(before: Timeline, after: Timeline, time: number) {
   return Math.min(time + (next.start - current.start), lastPosition)
 }
 
-export function reference(show: Timeline, time: number) {
+export function reference(show: Timeline, time: number, selection?: Selection) {
+  if (selection?.kind === 'sound') {
+    const sound = show.sounds.find((s) => s.id === selection.id)
+    if (sound) {
+      const current = cutAt(show, time)
+      const cutEnd = displayEnd(show, current)
+      const cut =
+        sound.start < cutEnd && sound.end > current.start
+          ? current
+          : cutAt(show, Math.max(0, sound.start))
+      return `「${show.title}」(boards/${show.key}/board.json) ${tracks[sound.kind]}「${sound.label}」[audio=${sound.id}]（${timecode(sound.start)}〜${timecode(sound.end)}${cut.id ? ` / CUT ${numberOf(cut)}[id=${cut.id}]` : ''}）`
+    }
+  }
+  if (selection?.kind === 'motion') {
+    const cut = show.cuts.find((c) => c.id === selection.cutId)
+    if (cut?.motion) {
+      return `「${show.title}」(boards/${show.key}/board.json) CUT ${numberOf(cut)}「${cut.title}」[id=${cut.id}] のカメラ・動き`
+    }
+  }
   const cut = cutAt(show, time)
   const id = cut.id ? ` CUT ${numberOf(cut)}「${cut.title}」[id=${cut.id}]` : ''
   return `「${show.title}」(boards/${show.key}/board.json)${id} ${timecode(time)}（カット開始から +${seconds(time - cut.start)}）`
+}
+
+export function selectionCopyMeta(show: Timeline, selection?: Selection): { label: string; toast: string } {
+  if (selection?.kind === 'sound') {
+    const sound = show.sounds.find((s) => s.id === selection.id)
+    if (sound) {
+      return {
+        label: `${tracks[sound.kind]}をコピー`,
+        toast: `${tracks[sound.kind]}をコピーしました`,
+      }
+    }
+  }
+  if (selection?.kind === 'motion') {
+    const cut = show.cuts.find((c) => c.id === selection.cutId)
+    if (cut?.motion) {
+      return {
+        label: '動きをコピー',
+        toast: 'カメラ・動きをコピーしました',
+      }
+    }
+  }
+  return {
+    label: '位置をコピー',
+    toast: 'カットと再生位置をコピーしました',
+  }
 }
 
 export function soundLanes(show: Timeline) {

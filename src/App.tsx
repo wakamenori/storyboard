@@ -1,6 +1,13 @@
 import { createEffect, createMemo, createSignal, onSettled, Show } from 'solid-js'
 import { AlertCircle, Check, FolderOpen, X } from '@lucide/solid'
-import { activeAt, cutAt, reference, type Timeline as Sequence } from './board.ts'
+import {
+  activeAt,
+  cutAt,
+  reference,
+  selectionCopyMeta,
+  type Selection,
+  type Timeline as Sequence,
+} from './board.ts'
 import { createLibrary } from './library.ts'
 import type { Change } from './changes.ts'
 import { createPlayer, type Player } from './player.ts'
@@ -24,7 +31,8 @@ export function App() {
   const player = createPlayer(library.show)
   const [view, setView] = createSignal<View>('player')
   const [menu, setMenu] = createSignal<Menu>()
-  const [copied, setCopied] = createSignal(false)
+  const [selection, setSelection] = createSignal<Selection | undefined>()
+  const [copiedMessage, setCopiedMessage] = createSignal('')
   const [paste, setPaste] = createSignal('')
   let timer: number
   let help!: HTMLDialogElement
@@ -32,14 +40,51 @@ export function App() {
   let enteringFullscreen = false
   const toggle = (id?: Menu) => setMenu((active) => (id === active ? undefined : id))
 
+  const activeSelection = createMemo<Selection | undefined>(() => {
+    const current = selection()
+    const show = library.show()
+    if (!current || !show) return undefined
+    if (current.kind === 'sound') {
+      return show.sounds.some((s) => s.id === current.id) ? current : undefined
+    }
+    const cut = cutAt(show, player.time())
+    return cut.id === current.cutId && cut.motion ? current : undefined
+  })
+
+  const copyMeta = createMemo(() => {
+    const show = library.show()
+    return show
+      ? selectionCopyMeta(show, activeSelection())
+      : { label: '位置をコピー', toast: 'カットと再生位置をコピーしました' }
+  })
+
+  createEffect(library.selected, () => {
+    setSelection(undefined)
+  })
+
+  const currentCutId = createMemo(() => {
+    const show = library.show()
+    return show ? cutAt(show, player.time()).id : undefined
+  })
+
+  createEffect(currentCutId, (next, previous) => {
+    if (previous !== undefined && next !== previous && player.playing()) {
+      setSelection(undefined)
+    }
+  })
+
   function changeView(next: 'player' | 'board') {
     setMenu(undefined)
-    if (next === 'board') player.pause()
+    if (next === 'board') {
+      player.pause()
+      setSelection(undefined)
+    }
     if (view() === 'fullscreen') exitNativeFullscreen()
     setView(next)
   }
 
   function goTo(time: number, play = false) {
+    setSelection(undefined)
     changeView('player')
     if (play) player.play(time)
     else player.seek(time)
@@ -63,15 +108,17 @@ export function App() {
       })
   }
 
-  async function copy() {
+  async function copy(target?: Selection) {
     const show = library.show()
     if (!show) return
-    const value = reference(show, player.time())
+    const resolved = target ?? activeSelection()
+    const value = reference(show, player.time(), resolved)
+    const { toast } = selectionCopyMeta(show, resolved)
     try {
       await navigator.clipboard.writeText(value)
       window.clearTimeout(timer)
-      setCopied(true)
-      timer = window.setTimeout(() => setCopied(false), 1900)
+      setCopiedMessage(toast)
+      timer = window.setTimeout(() => setCopiedMessage(''), 1900)
     } catch {
       setPaste(value)
     }
@@ -83,6 +130,7 @@ export function App() {
     if (e.key === 'Escape') {
       if (menu()) setMenu(undefined)
       else if (paste()) setPaste('')
+      else if (activeSelection()) setSelection(undefined)
       else if (view() === 'fullscreen') changeView('player')
       return
     }
@@ -117,15 +165,18 @@ export function App() {
         break
       case 'arrowleft':
       case 'arrowright': {
+        setSelection(undefined)
         const by = e.key === 'ArrowLeft' ? -1 : 1
         if (e.shiftKey) player.jump(by)
         else player.seek(player.time() + by)
         break
       }
       case 'home':
+        setSelection(undefined)
         player.seek(0)
         break
       case 'end':
+        setSelection(undefined)
         player.seek(show.duration)
         break
       default:
@@ -165,8 +216,9 @@ export function App() {
         menu={menu()}
         toggle={toggle}
         goTo={goTo}
-        copy={copy}
-        copied={copied()}
+        copy={() => void copy()}
+        copyLabel={copyMeta().label}
+        copied={Boolean(copiedMessage())}
         shortcuts={() => help.showModal()}
       />
       <Show
@@ -195,6 +247,9 @@ export function App() {
             menu={menu()}
             toggle={toggle}
             goTo={goTo}
+            selection={activeSelection()}
+            select={setSelection}
+            copy={(target) => void copy(target)}
           />
         )}
       </Show>
@@ -206,11 +261,13 @@ export function App() {
             : '音声を再生できません。絵と字幕を再生しています。'}
         </div>
       </Show>
-      <Show when={copied()}>
-        <div class="notice success" role="status">
-          <Check size={16} />
-          カットと再生位置をコピーしました
-        </div>
+      <Show when={copiedMessage()}>
+        {(message) => (
+          <div class="notice success" role="status">
+            <Check size={16} />
+            {message()}
+          </div>
+        )}
       </Show>
       <Show when={paste()}>
         <div class="notice paste">
@@ -243,6 +300,9 @@ function Viewer(props: {
   menu?: Menu
   toggle: (menu?: Menu) => void
   goTo: (time: number, play?: boolean) => void
+  selection?: Selection
+  select: (next?: Selection) => void
+  copy: (target?: Selection) => void
 }) {
   const p = props.player
   const [captions, setCaptions] = createSignal(true)
@@ -306,9 +366,23 @@ function Viewer(props: {
             toggleSpeed={() => props.toggle('speed')}
           />
         </section>
-        <Details show={props.show} cut={cut()} player={p} />
+        <Details
+          show={props.show}
+          cut={cut()}
+          player={p}
+          selection={props.selection}
+          select={props.select}
+          copy={props.copy}
+        />
       </main>
-      <Timeline show={props.show} cut={cut()} player={p} changes={props.changes} />
+      <Timeline
+        show={props.show}
+        cut={cut()}
+        player={p}
+        changes={props.changes}
+        selection={props.selection}
+        select={props.select}
+      />
     </Show>
   )
 }

@@ -6,6 +6,7 @@ import {
   clock,
   cutAt,
   reference,
+  selectionCopyMeta,
   soundLanes,
   soundsIn,
   timeline,
@@ -44,6 +45,60 @@ test('a text outline plays without files, including on the exact cut boundaries'
     reference(show, 3.75),
     '「試作」(boards/test/board.json) CUT 02「終了」[id=b] 00:03.750（カット開始から +0.75秒）',
   )
+})
+
+test('reference and copy metadata format selected sounds, motion, and fallbacks', () => {
+  const show = create([{ ...a, motion: 'ゆっくり寄る。' }, b], [tone, voice])
+  assert.equal(
+    reference(show, 3.5, { kind: 'sound', id: 'voice' }),
+    '「試作」(boards/test/board.json) セリフ「開始。」[audio=voice]（00:02.000〜00:04.000 / CUT 02[id=b]）',
+  )
+  assert.equal(
+    reference(show, 0, { kind: 'sound', id: 'voice' }),
+    '「試作」(boards/test/board.json) セリフ「開始。」[audio=voice]（00:02.000〜00:04.000 / CUT 01[id=a]）',
+  )
+  assert.equal(
+    reference(show, 0, { kind: 'sound', id: 'missing' }),
+    '「試作」(boards/test/board.json) CUT 01「開始」[id=a] 00:00.000（カット開始から +0秒）',
+  )
+  assert.equal(
+    reference(show, 0, { kind: 'motion', cutId: 'a' }),
+    '「試作」(boards/test/board.json) CUT 01「開始」[id=a] のカメラ・動き',
+  )
+  assert.equal(
+    reference(show, 3.5, { kind: 'motion', cutId: 'b' }),
+    '「試作」(boards/test/board.json) CUT 02「終了」[id=b] 00:03.500（カット開始から +0.5秒）',
+  )
+  const audioOnly = create([], [tone])
+  assert.equal(
+    reference(audioOnly, 0, { kind: 'sound', id: 'tone' }),
+    '「試作」(boards/test/board.json) 効果音「テスト音」[audio=tone]（00:00.000〜00:08.000）',
+  )
+
+  assert.deepEqual(selectionCopyMeta(show), {
+    label: '位置をコピー',
+    toast: 'カットと再生位置をコピーしました',
+  })
+  assert.deepEqual(selectionCopyMeta(show, { kind: 'sound', id: 'voice' }), {
+    label: 'セリフをコピー',
+    toast: 'セリフをコピーしました',
+  })
+  assert.deepEqual(selectionCopyMeta(show, { kind: 'sound', id: 'tone' }), {
+    label: '効果音をコピー',
+    toast: '効果音をコピーしました',
+  })
+  assert.deepEqual(selectionCopyMeta(show, { kind: 'motion', cutId: 'a' }), {
+    label: '動きをコピー',
+    toast: 'カメラ・動きをコピーしました',
+  })
+  assert.deepEqual(selectionCopyMeta(show, { kind: 'motion', cutId: 'b' }), {
+    label: '位置をコピー',
+    toast: 'カットと再生位置をコピーしました',
+  })
+  assert.deepEqual(selectionCopyMeta(show, { kind: 'sound', id: 'missing' }), {
+    label: '位置をコピー',
+    toast: 'カットと再生位置をコピーしました',
+  })
 })
 
 test('audio with no visual, and sound tails, keep a viewable frame', () => {
