@@ -1,0 +1,6 @@
+.tmp/
+dist/
+boards/
+test-results/
+playwright-report/
+package-lock.json
